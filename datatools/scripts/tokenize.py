@@ -69,13 +69,23 @@ def load_tokenizer_encoder(options: TokenizeOptions):
             return encode_fn
     else:
         from transformers import AutoTokenizer
-        tokenizer = AutoTokenizer.from_pretrained(options.tokenizer)
-        assert not options.chat_assistant_masking, "Chat masking is not supported for HF tokenizers (yet)"
+        tokenizer = AutoTokenizer.from_pretrained(options.tokenizer, use_fast=False)
         if options.chat_template:
-            def encode_fn(item):
-                dialog = item[options.chat_messages_field]
-                tokens = chat_format.apply_chat_template(dialog, truncation=False, max_length=None)
-                return tokens
+            if options.chat_assistant_masking:
+                def encode_fn(item):
+                    conversation = item[options.chat_messages_field]
+                    label_mask = []
+                    input_ids = []
+                    for turn in conversation:
+                        tokens = np.array(tokenizer.encode(tokenizer.apply_chat_template([turn], tokenize=False).removeprefix("<|endoftext|>")), dtype=np.uint32)
+                        label_mask.append(np.ones_like(tokens, dtype=np.uint8) if (turn["role"] == "assistant") else np.zeros_like(tokens, dtype=np.uint8))
+                        input_ids.append(tokens)
+                    return np.concatenate(input_ids), np.concatenate(label_mask)
+            else:
+                def encode_fn(item):
+                    dialog = item[options.chat_messages_field]
+                    tokens = chat_format.apply_chat_template(dialog, truncation=False, max_length=None)
+                    return tokens
             return encode_fn
         else:
             def encode_fn(item):

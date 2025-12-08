@@ -31,6 +31,8 @@ setup(
             'pack=datatools.scripts.pack:main',
             'wrangle=datatools.scripts.wrangle:main',
             'tokenize=datatools.scripts.tokenize:main',
+            'unpack=datatools.scripts.unpack:main',
+            'truncate=datatools.scripts.truncate:main',
         ]
     },
     python_requires='>=3.6',
