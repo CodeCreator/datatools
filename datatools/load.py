@@ -7,7 +7,7 @@ from multiprocessing import Pool
 from upath import UPath
 import glob
 
-from datatools.io_utils import LocalDatasets, JsonlDataset, is_remote_path, has_compressed_mds_files, RemoteDatasets, PyArrowDataset
+from datatools.io_utils import LocalDatasets, JsonlDataset, is_remote_path, has_compressed_mds_files, RemoteDatasets, PyArrowDataset, CSVDataset
 
 def _expand_glob_patterns(input_paths: List[Union[UPath, str]]) -> List[UPath]:
     """Expand glob patterns in input paths for both local and remote paths."""
@@ -103,6 +103,10 @@ def load(*input_paths: List[Union[UPath, str]], options: Optional[LoadOptions] =
                 if suffix in [".arrow", ".parquet", ".npy", ".jsonl"]:
                     input_type = suffix[1:]
                     break
+                # Attempt to load json as jsonl
+                if suffix == ".json":
+                    input_type = "jsonl"
+                    break
 
     if input_type == "mosaic":
         if any(is_remote_path(path) or has_compressed_mds_files(path) for path in input_paths):
@@ -111,6 +115,10 @@ def load(*input_paths: List[Union[UPath, str]], options: Optional[LoadOptions] =
             return LocalDatasets(input_paths)
     elif input_type == "jsonl":
         return JsonlDataset(input_paths)
+    elif input_type == "csv":
+        return CSVDataset(input_paths)
+    elif input_type == "tsv":
+        return CSVDataset(input_paths, is_tsv=True)
     elif input_type == "npy":
         return np.concatenate([np.load(str(path)) for path in input_paths])
     elif input_type in {"parquet", "arrow"}:

@@ -182,7 +182,7 @@ def load_indices(options):
 
     if options.index_range is not None:
         logger.info(f"Using indices from {options.index_range[0]} to {options.index_range[1]}")
-        indices = range(*options.index_range)
+        indices = np.arange(*options.index_range)
 
     return indices
 
