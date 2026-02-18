@@ -1,6 +1,7 @@
 import json
 import os
 import io
+import random
 
 from typing import Any, Dict, Union, List, Optional
 from collections.abc import Sequence
@@ -62,6 +63,11 @@ class Subset(Array):
         shard_indices = np.linspace(0, N, num_shards + 1)
 
         return cls(dataset, range(int(shard_indices[shard_id]), int(shard_indices[shard_id + 1])))
+    
+    @classmethod
+    def sample(cls, dataset: Array, num_samples: int, seed: int = 0):
+        rng = random.Random(seed)
+        return cls(dataset, rng.sample(range(len(dataset)), num_samples))
 
     def __len__(self) -> int:
         return len(self.indices)
@@ -190,6 +196,28 @@ class JsonlDataset(Array):
         return json.loads(self.lines[idx])
 
 
+class CSVDataset(Array):
+    def __init__(self, paths: List[Union[UPath, str]], is_tsv: bool = False):
+        self.paths = paths
+        self.is_tsv = is_tsv
+        
+        dfs = []
+        for path in paths:
+            dfs.append(pd.read_csv(path, sep='\t' if is_tsv else ','))
+
+        self.df = pd.concat(dfs)
+
+    def __len__(self) -> int:
+        return len(self.df)
+
+    @property
+    def size(self) -> int:
+        return len(self.df)
+
+    def get_item(self, idx: int) -> Dict[str, Any]:
+        return self.df.iloc[idx].to_dict()
+
+
 class PyArrowDataset(Array):
     """PyArrow-based dataset that supports parquet and arrow files with local and S3 paths."""
     
@@ -214,9 +242,15 @@ class PyArrowDataset(Array):
                     table = pq.read_table(path_str, filesystem=filesystem)
                 elif path_str.endswith('.arrow'):
                     # Read arrow file from remote filesystem
+                    # Try IPC file format, fall back to IPC stream format
                     with filesystem.open(path_str, 'rb') as f:
-                        reader = ipc.RecordBatchFileReader(f)
-                        table = reader.read_all()
+                        try:
+                            reader = ipc.RecordBatchFileReader(f)
+                            table = reader.read_all()
+                        except pa.ArrowInvalid:
+                            f.seek(0)
+                            reader = ipc.RecordBatchStreamReader(f)
+                            table = reader.read_all()
                 else:
                     raise ValueError(f"Unsupported file format for path: {path_str}")
             else:
@@ -224,7 +258,10 @@ class PyArrowDataset(Array):
                 if path_str.endswith('.parquet'):
                     table = pq.read_table(path_str)
                 elif path_str.endswith('.arrow'):
-                    table = ipc.open_file(path_str).read_all()
+                    try:
+                        table = ipc.open_file(path_str).read_all()
+                    except pa.ArrowInvalid:
+                        table = ipc.open_stream(path_str).read_all()
                 else:
                     raise ValueError(f"Unsupported file format for path: {path_str}")
                     

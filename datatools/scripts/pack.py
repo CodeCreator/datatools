@@ -210,7 +210,7 @@ def pack_fn(data: Array,
             field: add_special_tokens(np.array(item[field], dtype=np.uint32), options, bos=True, eos=True)
             for field in options.other_fields
         }
-        
+
         if options.split_by_lengths:
             while len(input_ids) >= sorted_lengths[-1]:
                 # From longest to shortest
@@ -219,7 +219,7 @@ def pack_fn(data: Array,
                                   if len(input_ids) >= target_len)
 
                 target_subset = subset / f"{target_len}-{options.pack_length}"
-                
+
                 other_iterators = {
                     field: iter(list(other_buffers[field][target_len].process(seq[:target_len])))
                     for field, seq in other_seqs.items()
@@ -227,18 +227,18 @@ def pack_fn(data: Array,
                 for item in buffers[target_len].process(input_ids[:target_len]):
                     if options.domain_field:
                         item.update({options.domain_field: str(target_subset)})
-                        
+
                     for field, iterator in other_iterators.items():
                         item[field] = next(iterator)[field]
                         assert len(item[field]) == len(item[options.token_field])
-                    
+
                     yield target_subset, item
 
                 if options.intact:
                     break
 
                 input_ids = add_special_tokens(input_ids[target_len - options.overlap:], options, mos=True)
-                
+
                 for field, iterator in other_iterators.items():
                     other_seqs[field] = add_special_tokens(other_seqs[field][target_len - options.overlap:], options, mos=True)
         else:
@@ -246,15 +246,15 @@ def pack_fn(data: Array,
                 field: iter(list(other_buffers[field][subset].process(seq)))
                 for field, seq in other_seqs.items()
             }
-            
+
             for item in buffers[subset].process(input_ids):
                 if options.domain_field:
                     item.update({options.domain_field: str(subset)})
-                
+
                 for field, iterator in other_iterators.items():
                     item[field] = next(iterator)[field]
                     assert len(item[field]) == len(item[options.token_field])
-                    
+
                 yield subset, item
 
 
@@ -267,7 +267,7 @@ def main():
     parser.add_arguments(PackOptions, dest="pack_options")
     parser.add_arguments(LoadOptions, dest="load_options")
     parser.add_arguments(ProcessOptions, dest="process_options")
-    
+
     parser.add_argument("-x", "--shuffle", action="store_true", help="Shuffle the dataset")
     parser.add_argument("--seed", type=int, default=42, help="Shuffle seed")
 
@@ -277,13 +277,15 @@ def main():
     dataset = load(*args.inputs, options=args.load_options)
     N = len(dataset)
     print(f"Loaded dataset with {N} samples")
-    
+
     if args.shuffle:
         indices = load_indices(args.process_options)
         if indices is None:
             indices = np.arange(N)
         np.random.seed(args.seed)
         args.process_options.indices = indices[np.random.permutation(len(indices))]
+        args.process_options.index_path = None
+        args.process_options.index_range = None
 
     process(dataset,
             partial(pack_fn, options=args.pack_options),

@@ -54,7 +54,7 @@ def load_tokenizer_encoder(options: TokenizeOptions):
             from datatools.scripts.tokenizers.llama3_tokenizer import Tokenizer
             tokenizer = Tokenizer(str(Path(__file__).parent / "tokenizers" / "llama3_tokenizer.model"))
         from datatools.scripts.tokenizers.llama3_tokenizer import ChatFormat
-        
+
         if options.chat_template:
             chat_format = ChatFormat(tokenizer)
             def encode_fn(item):
@@ -84,7 +84,7 @@ def load_tokenizer_encoder(options: TokenizeOptions):
                 return tokens
     return encode_fn
 
-        
+
 
 
 def tokenize_fn(data: Array,
@@ -96,7 +96,7 @@ def tokenize_fn(data: Array,
     for i in tqdm(range(len(data)), desc=f"Process {process_id}"):
         item = data[i]
         domain = item[options.domain_by] if options.domain_by is not None else options.domain
-        
+
         if options.chat_template and options.chat_assistant_masking:
             tokens, masks = encode_fn(item)
 
@@ -109,7 +109,12 @@ def tokenize_fn(data: Array,
             output_item = {
                 options.token_field: np.array(tokens, dtype=np.uint32),
             }
-        
+
+            if len(tokens) == 0:
+                # writing an array of length 0 will throw an error by MDS, which is undesirable as the rest of the data will be abandoned
+                # instead, we will write with a dummy token (0), and let the later user filter this out
+                output_item[options.token_field] = np.array([0], dtype=np.uint32)
+
         if options.length_field:
             output_item[options.length_field] = len(tokens)
         if options.domain_field:
