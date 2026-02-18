@@ -242,9 +242,15 @@ class PyArrowDataset(Array):
                     table = pq.read_table(path_str, filesystem=filesystem)
                 elif path_str.endswith('.arrow'):
                     # Read arrow file from remote filesystem
+                    # Try IPC file format, fall back to IPC stream format
                     with filesystem.open(path_str, 'rb') as f:
-                        reader = ipc.RecordBatchFileReader(f)
-                        table = reader.read_all()
+                        try:
+                            reader = ipc.RecordBatchFileReader(f)
+                            table = reader.read_all()
+                        except pa.ArrowInvalid:
+                            f.seek(0)
+                            reader = ipc.RecordBatchStreamReader(f)
+                            table = reader.read_all()
                 else:
                     raise ValueError(f"Unsupported file format for path: {path_str}")
             else:
@@ -252,7 +258,10 @@ class PyArrowDataset(Array):
                 if path_str.endswith('.parquet'):
                     table = pq.read_table(path_str)
                 elif path_str.endswith('.arrow'):
-                    table = ipc.open_file(path_str).read_all()
+                    try:
+                        table = ipc.open_file(path_str).read_all()
+                    except pa.ArrowInvalid:
+                        table = ipc.open_stream(path_str).read_all()
                 else:
                     raise ValueError(f"Unsupported file format for path: {path_str}")
                     
